@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="utf-8">
+    <title>Tractor Simulator Pro - Final Edition</title>
+    <style>
+        :root{--bg:#0f172a; --card:#1e293b; --accent:#38bdf8; --text:#f8fafc; --danger:#ef4444; --success:#10b981;}
+        body{margin:0;font-family:'Segoe UI',sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden;}
+        .topbar{display:flex;justify-content:space-between;align-items:center;padding:15px 40px;background:var(--card);border-bottom:2px solid var(--accent);position:sticky;top:0;z-index:100;}
+        .main{max-width:1200px;margin:20px auto;padding:20px;}
+        
+        /* Mätare layout */
+        .meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:30px;}
+        .card{background:var(--card);padding:15px;border-radius:12px;text-align:center;border:1px solid #334155;box-shadow:0 4px 6px rgba(0,0,0,0.3);}
+        .value{font-size:1.6rem;font-weight:bold;display:block;color:var(--accent);margin-top:5px;}
+        .label{font-size:0.65rem;text-transform:uppercase;color:#94a3b8;letter-spacing:1px;height:25px;display:block;}
+        
+        /* Garage & Menyer */
+        .side-menu{position:fixed;top:0;right:-400px;width:350px;height:100%;background:var(--card);transition:0.4s;padding:30px;box-shadow:-10px 0 30px rgba(0,0,0,0.5);z-index:1000;overflow-y:auto;}
+        .side-menu.open{right:0;}
+        .tractor-item{background:#0f172a;padding:15px;margin:10px 0;border-radius:10px;cursor:pointer;border:1px solid #334155;transition:0.2s;}
+        .tractor-item:hover{border-color:var(--accent);transform:scale(1.02);}
+        
+        /* Knappar & Paneler */
+        .controls{display:flex;gap:10px;justify-content:center;margin:20px 0;flex-wrap:wrap;}
+        .btn{padding:12px 24px;border-radius:8px;border:none;cursor:pointer;font-weight:bold;background:#334155;color:white;transition:0.2s;}
+        .btn:hover{filter:brightness(1.2);}
+        .btn.active{background:var(--accent);color:var(--bg);}
+        
+        .input-panel{background:var(--card);padding:20px;border-radius:15px;border:1px solid #334155;margin-bottom:20px;display:none;text-align:center;}
+        .optimal-badge{background:rgba(16, 185, 129, 0.1); color:var(--success); padding:10px; border-radius:8px; border:1px solid var(--success); margin-bottom:15px; font-weight:bold;}
+        .warning-badge{background:rgba(239, 68, 68, 0.1); color:var(--danger); padding:10px; border-radius:8px; border:1px solid var(--danger); margin-bottom:15px; font-weight:bold; display:none;}
+        
+        input, select{padding:10px; background:#0f172a; color:white; border:1px solid var(--accent); border-radius:5px; margin:5px;}
+        #startBtn{background:var(--success); color:white; font-size:1.2rem; padding:15px 50px; margin-top:20px; min-width:300px;}
+        #startBtn:disabled{background:#475569; cursor:not-allowed; opacity:0.6;}
+    </style>
+</head>
+<body>
+
+<div class="topbar">
+    <div style="font-size:1.5rem;font-weight:800">TRACTOR<span style="color:var(--accent)">SIM</span></div>
+    <div>
+        <button class="btn" onclick="toggleMenu('sideMenu')">GARAGE 🚜</button>
+        <button class="btn" onclick="toggleMenu('chargeMenu')" style="background:var(--success)">LADDA ⚡</button>
+    </div>
+</div>
+
+<aside id="sideMenu" class="side-menu">
+    <h2>Dina Maskiner</h2>
+    <div id="tractorList">Laddar från databas...</div>
+    <button class="btn" onclick="toggleMenu('sideMenu')" style="width:100%;background:var(--danger);margin-top:20px">STÄNG</button>
+</aside>
+
+<aside id="chargeMenu" class="side-menu">
+    <h2>Laddstation</h2>
+    <p>Ladda <span id="chargingTarget" style="color:var(--accent)">maskin</span></p>
+    <select id="stationSelect" style="width:100%;margin-bottom:20px;"></select>
+    <button class="btn" id="chargeActionBtn" onclick="chargeTractor()" style="width:100%;background:var(--success);padding:20px;">LADDA TILL 100%</button>
+    <button class="btn" onclick="toggleMenu('chargeMenu')" style="width:100%;background:var(--danger);margin-top:20px">AVBRYT</button>
+</aside>
+
+<main class="main">
+    <div id="activeTitle" style="text-align:center; font-size:1.5rem; margin-bottom:20px; color:var(--accent);">VÄLJ EN MASKIN I GARAGET</div>
+
+    <div class="meters">
+        <div class="card"><span class="label">Hastighet</span><span class="value" id="m-speed">0.0</span> km/h</div>
+        <div class="card"><span class="label">Batteri</span><span class="value" id="m-battery">0</span>%</div>
+        <div class="card"><span class="label">Sträcka kvar</span><span class="value" id="m-dist">0.00</span> km</div>
+        <div class="card"><span class="label">Dragkraft (Fd)</span><span class="value" id="m-drag">0</span> N</div>
+        <div class="card"><span class="label">Tyngdkraft (Fg)</span><span class="value" id="m-fg">0</span> N</div>
+        <div class="card"><span class="label">Lutningskraft</span><span class="value" id="m-grav">0</span> N</div>
+        <div class="card"><span class="label">Friktion</span><span class="value" id="m-fric">0</span> N</div>
+        <div class="card"><span class="label">Däcktryck</span><span class="value" id="m-press-val">0.0</span> bar</div>
+    </div>
+
+    <div class="controls">
+        <button class="btn" onclick="setupScenario('tung', this)">TUNG LAST</button>
+        <button class="btn" onclick="setupScenario('transport', this)">TRANSPORT</button>
+        <button class="btn" onclick="setupScenario('optimal', this)">OPTIMAL DRIFT</button>
+        <button class="btn" onclick="resetSim()" style="background:var(--danger)">ÅTERSTÄLL 🔄</button>
+    </div>
+
+    <div id="scenarioInputs" class="input-panel"></div>
+
+    <div style="text-align:center;">
+        <button class="btn" id="startBtn" onclick="runRealtimeSim()">STARTA SIMULERING</button>
+    </div>
+</main>
+
+<script>
+let currentTractor = null;
+let isRunning = false;
+let simulationInterval = null;
+let activePressure = 1.8;
+let currentScenario = '';
+
+function toggleMenu(id){ document.getElementById(id).classList.toggle("open"); }
+
+async function init(){
+    try {
+        const tRes = await fetch("/api/machines");
+        const tractors = await tRes.json();
+        document.getElementById("tractorList").innerHTML = tractors.map(t => `
+            <div class="tractor-item" onclick='selectTractor(${JSON.stringify(t)})'>
+                <b>${t.name}</b><br>${t.weight_kg} kg | ${t.speed_kmh} km/h
+            </div>
+        `).join('');
+
+        const sRes = await fetch("/api/charging_stations");
+        const stations = await sRes.json();
+        document.getElementById("stationSelect").innerHTML = stations.map(s => `
+            <option value="${s.price_kwh}">${s.name} (${s.price_kwh} kr/kWh)</option>
+        `).join('');
+    } catch(e) { console.error("Data-fel:", e); }
+}
+
+function selectTractor(t){
+    currentTractor = t;
+    document.getElementById("activeTitle").innerText = "VALD: " + t.name.toUpperCase();
+    document.getElementById("chargingTarget").innerText = t.name;
+    document.getElementById("m-battery").innerText = t.battery_pct.toFixed(0);
+    document.getElementById("m-dist").innerText = "0.00";
+    toggleMenu('sideMenu');
+}
+
+function setupScenario(type, btn){
+    if(!currentTractor) return alert("Välj en traktor först!");
+    currentScenario = type;
+    document.querySelectorAll(".controls .btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    
+    const panel = document.getElementById("scenarioInputs");
+    panel.style.display = "block";
+    
+    let defaultDist = (type === 'transport') ? 10 : (type === 'optimal' ? 5 : 2);
+    let angle = (type === 'tung') ? 6 : 0;
+    let load = (type === 'tung') ? 2000 : 0;
+    activePressure = (type === 'optimal') ? 2.5 : (type === 'tung' ? 1.2 : 1.8);
+
+    panel.innerHTML = `
+        <div id="opt-badge" class="optimal-badge" style="display: ${type==='optimal'?'block':'none'}">LÄGE: OPTIMAL DRIFT (Max 5° / 500kg)</div>
+        <div id="warn-badge" class="warning-badge">⚠️ FÖR TUNG BELASTNING FÖR OPTIMAL DRIFT!</div>
+        
+        Lutning (°) <input type="number" id="in_angle" value="${angle}" oninput="validatePhysics()"> 
+        Sträcka (km) <input type="number" id="in_dist" value="${defaultDist}" oninput="document.getElementById('m-dist').innerText = parseFloat(this.value || 0).toFixed(2)"> 
+        Extra Last (kg) <input type="number" id="in_load" value="${load}" oninput="validatePhysics()"> 
+        
+        Väglag <select id="in_fric" onchange="validatePhysics()">
+            <option value="0.02" ${type==='optimal'?'selected':''}>Asfalt</option>
+            <option value="0.06" ${type==='transport'?'selected':''}>Grus</option>
+            <option value="0.15" ${type==='tung'?'selected':''}>Lera</option>
+        </select>
+    `;
+
+    document.getElementById("m-dist").innerText = parseFloat(defaultDist).toFixed(2);
+    document.getElementById("m-press-val").innerText = activePressure.toFixed(1);
+    validatePhysics();
+}
+
+function validatePhysics() {
+    const angle = parseFloat(document.getElementById("in_angle").value) || 0;
+    const load = parseFloat(document.getElementById("in_load").value) || 0;
+    const startBtn = document.getElementById("startBtn");
+    const warnBadge = document.getElementById("warn-badge");
+    
+    if (currentScenario === 'optimal') {
+        if (angle > 5 || load > 500) {
+            warnBadge.style.display = "block";
+            startBtn.disabled = true;
+            startBtn.innerText = "BEGRÄNSAD: OPTIMAL EJ MÖJLIG";
+        } else {
+            warnBadge.style.display = "none";
+            startBtn.disabled = false;
+            startBtn.innerText = "STARTA SIMULERING";
+        }
+    } else {
+        warnBadge.style.display = "none";
+        startBtn.disabled = false;
+        startBtn.innerText = "STARTA SIMULERING";
+    }
+
+    // Uppdatera Tyngdkraftsmätaren live
+    const totalMass = (currentTractor.weight_kg || 2000) + load;
+    document.getElementById("m-fg").innerText = (totalMass * 9.81).toFixed(0);
+}
+
+async function chargeTractor(){
+    if(!currentTractor) return;
+    const btn = document.getElementById("chargeActionBtn");
+    btn.innerText = "LADDAR... ⚡";
+    btn.disabled = true;
+    await new Promise(r => setTimeout(r, 1500)); 
+    currentTractor.battery_pct = 100;
+    document.getElementById("m-battery").innerText = "100";
+    btn.innerText = "LADDA TILL 100%";
+    btn.disabled = false;
+    toggleMenu('chargeMenu');
+}
+
+function runRealtimeSim(){
+    if(!currentTractor || isRunning) { if(isRunning) stopSimulation(); return; }
+    if(currentTractor.battery_pct <= 0) return alert("Batteriet är slut! Ladda för att fortsätta.");
+
+    isRunning = true;
+    document.getElementById("startBtn").innerText = "STOPPA";
+    document.getElementById("startBtn").style.backgroundColor = "var(--danger)";
+
+    let distLeft = parseFloat(document.getElementById("m-dist").innerText) * 1000;
+    let angle = parseFloat(document.getElementById("in_angle").value) || 0;
+    let load = parseFloat(document.getElementById("in_load").value) || 0;
+    let rollBase = parseFloat(document.getElementById("in_fric").value);
+    
+    let totalMass = currentTractor.weight_kg + load;
+    let F_g = totalMass * 9.81;
+    let motorForce = Math.max(currentTractor.motor_force || 16000);
+    
+    // Däcktrycksparameter påverkar rullmotståndet dolt
+    let mu = rollBase + (activePressure < 2.0 ? (2.0 - activePressure) * 0.05 : 0);
+    
+    let speed_ms = 0;
+    let maxSpeed = (currentTractor.speed_kmh || 30) / 3.6;
+    const dt = 0.05;
+
+    simulationInterval = setInterval(() => {
+        let f_slope = F_g * Math.sin(angle * Math.PI / 180);
+        let f_fric = mu * F_g * Math.cos(angle * Math.PI / 180);
+        let f_res = f_slope + f_fric;
+        
+        let accel = (motorForce - f_res) / totalMass;
+        speed_ms = Math.max(0, Math.min(maxSpeed, speed_ms + accel * dt));
+        distLeft -= speed_ms * dt;
+        
+        let work = Math.abs(f_res * speed_ms);
+        currentTractor.battery_pct -= (work / 110000 + 0.015) * dt;
+
+        document.getElementById("m-speed").innerText = (speed_ms * 3.6).toFixed(1);
+        document.getElementById("m-battery").innerText = Math.max(0, currentTractor.battery_pct).toFixed(0);
+        document.getElementById("m-dist").innerText = Math.max(0, distLeft/1000).toFixed(2);
+        document.getElementById("m-drag").innerText = motorForce.toFixed(0);
+        document.getElementById("m-grav").innerText = f_slope.toFixed(0);
+        document.getElementById("m-fric").innerText = f_fric.toFixed(0);
+
+        if(distLeft <= 0 || currentTractor.battery_pct <= 0){
+            stopSimulation();
+            if(currentTractor.battery_pct <= 0) alert("Batteriet dog! Ladda för att fortsätta de sista kilometrarna.");
+        }
+    }, 50);
+}
+
+function stopSimulation(){
+    clearInterval(simulationInterval);
+    isRunning = false;
+    document.getElementById("m-speed").innerText = "0.0";
+    document.getElementById("startBtn").innerText = "STARTA SIMULERING";
+    document.getElementById("startBtn").style.backgroundColor = "var(--success)";
+}
+
+function resetSim(){ location.reload(); }
+init();
+</script>
+</body>
+</html>
