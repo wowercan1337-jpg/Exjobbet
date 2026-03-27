@@ -17,7 +17,7 @@ def get_db():
     return mysql.connector.connect(
         host="localhost",
         user="root",
-        password="Skola-hero-1",
+        password="password own !",  // use own password 
         database="tractor_system",
         port=3306,
         autocommit=True
